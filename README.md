@@ -31,6 +31,10 @@ Highlight relevant regions in a file in Emacs with a temporary read-only minor m
 
 Look up Emacs documentation using the appropriate mechanism: `describe-function`, `describe-variable`, `describe-key`, `describe-symbol`, `apropos`, `apropos-documentation`, `info`, or `shortdoc`.
 
+### /succinct-commit-message
+
+Draft a succinct commit message for the current changes (staged, or all local changes if nothing is staged), following the repository's existing commit style. Doesn't commit.
+
 ### /gnuplot
 
 Plot data from the current context using gnuplot. Queries the Emacs foreground color and generates a transparent PNG that renders inline.

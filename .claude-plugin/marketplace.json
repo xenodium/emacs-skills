@@ -29,6 +29,7 @@
         "./skills/open",
         "./skills/plantuml",
         "./skills/select",
+        "./skills/succinct-commit-message",
         "./skills/swiftui-preview",
         "./skills/xcode-build-device",
         "./skills/xcode-build-simulator",
