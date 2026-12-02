@@ -69,26 +69,39 @@ On failure, `mappu` prints `{"error": "..."}` and exits non-zero.
 
 ## Render as markdown
 
-For successful responses, output in this order: top-level map (if present), then each result as image + name link + category + address. Pin numbers on the map match the order of `results[]` (1-based).
+For successful responses, output in this order: top-level map (if present), then each result as a card — preview image, then a numbered heading linking the name, then the address. Pin numbers on the map match the order of `results[]` (1-based).
+
+Size images to establish hierarchy: the map is the overview (large), each preview is a list-item thumbnail (small, uniform). Use **width only** so each image keeps its aspect ratio — never set `height`.
+
+Keep cards lean — show a field only when it carries information:
+
+- **Category**: omit it when every result shares the same obvious category that just restates the query (searching "cafes" → don't label each one "Cafe"). Show it only when a result's category differs from the others (e.g. a `Bakery` among cafes), appended to the heading as `[Name](url) · Category`.
+- **Neighborhood**: usually implied by the address — omit unless it genuinely adds something.
 
 ```
-![map of results](path/to/map.png)
+![map of results](path/to/map.png){width=100%}
 
-![Roti King](path/to/preview1.png)
-[Roti King](https://rotiking.com/location/spitalfields)
-Restaurant
-6 Artillery Lane, London, England, E1 7LS, United Kingdom
+![The Elder Press Cafe](path/to/preview1.png){width=200}
+### 1. [The Elder Press Cafe](https://elderpress.example)
+3 South Black Lion Lane, London, England, W6 9TJ, United Kingdom
 
-![Roti King](path/to/preview2.png)
-[Roti King](https://rotiking.com/location/waterloo)
-Restaurant
-97 Lower Marsh, London, England, SE1 7AB, United Kingdom
+### 2. [Alma Café](https://alma.example)
+12-14 Beadon Road, London, England, W6 0ND, United Kingdom
+
+![Coffee & Kitchen](path/to/preview3.png){width=200}
+### 3. [Coffee & Kitchen](https://ck.example) · Bakery
+372 King Street, London, England, W6 0RX, United Kingdom
 ```
+
+(Result 2 has no `image`, so its image line is simply omitted; the card still reads cleanly. Result 3 keeps `· Bakery` in the heading because its category differs from the surrounding cafes.)
 
 ## Rules
 
 - Always set `--near`; ask the user "Near where?" if it is not obvious from the request or recent context.
 - Always include `--preview --map` unless the user explicitly asks for fast / text-only results.
+- Size images to establish hierarchy: map snapshot at `{width=100%}`, each preview at `{width=200}`. Always width-only to preserve aspect ratio; never set `height`.
+- Render each result as a card: preview image, then `### N. [name](url)`, then the address line.
+- Show `category` only when it differs from the shared/obvious category the user asked for; append it to the heading as `· Category`. Omit `neighborhood` unless it adds information beyond the address.
 - Use the result's `url` as the link target. Fall back to `mapsUrl` if `url` is missing.
 - Omit the image line for results without an `image` field rather than fabricating one.
 - Do not invent ratings, opening hours, prices, or any fields not present in the JSON.
