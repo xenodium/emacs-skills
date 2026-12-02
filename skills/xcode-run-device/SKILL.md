@@ -17,9 +17,15 @@ The shared `agent-skill-xcode.el` lives in the sibling `xcode-shared` directory 
 emacsclient --eval "(progn (load \"/path/to/skills/xcode-shared/agent-skill-xcode.el\" nil t) (agent-skill-xcode-run-device :project-dir \"$(pwd)\"))"
 ```
 
+When the user passes an argument, treat it as a device name or UDID substring and add `:device`:
+
+```sh
+emacsclient --eval "(progn (load \"/path/to/skills/xcode-shared/agent-skill-xcode.el\" nil t) (agent-skill-xcode-run-device :project-dir \"$(pwd)\" :device \"Purple\"))"
+```
+
 The function:
 - Locates the workspace/project and picks a scheme.
-- Locates the first connected device via `xcrun devicectl list devices -j`.
+- Picks a connected iOS device via `xcrun devicectl list devices -j`, filtered to `platform == "iOS"` so a paired Apple Watch can't be chosen, preferring a cabled device over one seen over the local network. `:device` narrows by name or UDID substring.
 - Runs `xcodebuild build` against the device's specific UDID.
 - Reads `BUILT_PRODUCTS_DIR` / `WRAPPER_NAME` / `PRODUCT_BUNDLE_IDENTIFIER` from `-showBuildSettings -json`.
 - Installs (`xcrun devicectl device install app`) and launches (`xcrun devicectl device process launch`).
@@ -31,6 +37,7 @@ The function:
 - The shared elisp lives under `xcode-shared/agent-skill-xcode.el` — load it from there.
 - Run via the Bash tool with a single `emacsclient --eval` invocation. Builds can take minutes; consider extending the Bash timeout if known to be slow.
 - Report the returned status string verbatim.
-- If the function signals "No connected iOS device found", tell the user to plug in a device and trust the Mac on it.
+- If the function signals "No connected iOS device found", tell the user to plug in a device and trust the Mac on it. When the message ends with `matching "..."`, the filter is what excluded everything, so retry without `:device` or with a shorter substring.
+- The status string names the device it chose. When several iOS devices are reachable over the network, nothing is cabled, and no `:device` was given, it takes whichever `devicectl` lists first, which may not be the one the user meant.
 - If the build fails with a code-signing error, point them at Xcode → target → Signing & Capabilities → Team. Don't try to fix signing automatically.
 - Requires Xcode 15+ for `devicectl`. If `xcrun devicectl` is missing, tell the user to update Xcode.

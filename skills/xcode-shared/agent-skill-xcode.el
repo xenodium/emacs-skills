@@ -3,6 +3,7 @@
 (require 'cl-lib)
 (require 'json)
 (require 'subr-x)
+(require 'seq)
 
 ;;; ----  Project / scheme detection  ----
 
@@ -134,17 +135,32 @@ fail with a code-signing error."
       (user-error "No available iPhone simulator found"))))
 
 (defun agent-skill-xcode--pick-simulator ()
-  "Return UDID of a usable simulator: existing booted, else latest iPhone (boot it)."
+  "Return UDID of a usable simulator: existing booted, else latest iPhone (boot it).
+
+Waits for the boot to finish. `simctl boot' returns as soon as the request is
+queued, so without `bootstatus' the install races it and fails with
+\"Unable to lookup in current state: Shutdown\". A slow build used to hide
+this; an incremental one does not."
   (or (agent-skill-xcode--booted-simulator)
       (let ((udid (agent-skill-xcode--latest-iphone-simulator)))
         (call-process-shell-command (format "xcrun simctl boot %s" udid))
         (call-process-shell-command "open -a Simulator")
+        (call-process-shell-command
+         (format "xcrun simctl bootstatus %s -b" (shell-quote-argument udid)))
         udid)))
 
 ;;; ----  Device selection  ----
 
-(defun agent-skill-xcode--connected-device ()
-  "Return the UDID of the first wired-connected iOS device, or signal an error."
+(defun agent-skill-xcode--connected-device (&optional match)
+  "Return a plist describing a connected iOS device, or signal an error.
+
+The plist carries two distinct identifiers because the two tools disagree:
+`xcodebuild -destination id=' wants :udid (`hardwareProperties.udid') while
+`devicectl --device' wants :id (the CoreDevice `identifier').  Passing one
+where the other belongs fails with \"no available devices matched\", which
+reads like the device is unplugged.
+
+Optional MATCH restricts to devices whose name or UDID contains it."
   (let* ((tmp (make-temp-file "agent-xcode-devices-" nil ".json"))
          (_ (call-process-shell-command
              (format "xcrun devicectl list devices -j %s 2>/dev/null"
@@ -153,15 +169,47 @@ fail with a code-signing error."
                  (insert-file-contents tmp)
                  (goto-char (point-min))
                  (json-parse-buffer :object-type 'alist :array-type 'list)))
-         (devices (alist-get 'devices (alist-get 'result data))))
-    (catch 'found
-      (dolist (dev devices)
-        (let* ((conn (alist-get 'connectionProperties dev))
-               (transport (alist-get 'transportType conn)))
-          (when (and transport
-                     (string-match-p "wired\\|localNetwork" transport))
-            (throw 'found (alist-get 'identifier dev)))))
-      (user-error "No connected iOS device found"))))
+         (devices (alist-get 'devices (alist-get 'result data)))
+         (connected nil)
+         (candidates nil))
+    (dolist (dev devices)
+      (let* ((hw (alist-get 'hardwareProperties dev))
+             (conn (alist-get 'connectionProperties dev))
+             (transport (or (alist-get 'transportType conn) ""))
+             (platform (or (alist-get 'platform hw) ""))
+             (udid (alist-get 'udid hw))
+             (id (alist-get 'identifier dev))
+             (name (or (alist-get 'name (alist-get 'deviceProperties dev))
+                       (alist-get 'marketingName hw)
+                       "unnamed")))
+        ;; The platform test is what keeps a paired Apple Watch out. Watches
+        ;; list first as often as not, and the build then fails far downstream.
+        (when (and (string= platform "iOS")
+                   udid id
+                   (string-match-p "wired\\|localNetwork" transport))
+          (let ((entry (list :id id :udid udid :name name
+                             :wired (and (string-match-p "wired" transport) t))))
+            (push entry connected)
+            ;; `string-match-p' honours `case-fold-search', which is t, so a
+            ;; lowercase argument matches a capitalised device name.
+            (when (or (null match)
+                      (string-match-p (regexp-quote match) name)
+                      (string-match-p (regexp-quote match) udid))
+              (push entry candidates))))))
+    (setq connected (nreverse connected))
+    (setq candidates (nreverse candidates))
+    (unless candidates
+      ;; Only blame the filter when there was something for it to reject.
+      ;; Saying `matching "x"' when nothing is connected at all sends people
+      ;; off retrying without the filter instead of plugging the phone in.
+      (user-error "No connected iOS device found%s"
+                  (if (and match connected)
+                      (format " matching %S (connected: %s)" match
+                              (mapconcat (lambda (c) (plist-get c :name)) connected ", "))
+                    "")))
+    ;; A cabled device beats one merely visible over the network.
+    (or (seq-find (lambda (c) (plist-get c :wired)) candidates)
+        (car candidates))))
 
 ;;; ----  Build settings  ----
 
@@ -208,13 +256,17 @@ Returns a status string."
                     (if (string-empty-p install) "ok" install)
                     launch)))))))
 
-(cl-defun agent-skill-xcode-run-device (&key project-dir)
+(cl-defun agent-skill-xcode-run-device (&key project-dir device)
   "Build, install, and launch on a connected iOS device.
-Requires Xcode 15+ (`devicectl') and a configured signing team. Returns a
-status string."
+Requires Xcode 15+ (`devicectl') and a configured signing team. Optional
+DEVICE picks among several by name or UDID substring. Returns a status
+string."
   (let ((default-directory (or project-dir default-directory)))
     (cl-destructuring-bind (kind path) (agent-skill-xcode--project)
-      (let* ((udid (agent-skill-xcode--connected-device))
+      (let* ((dev (agent-skill-xcode--connected-device device))
+             (udid (plist-get dev :udid))
+             (id (plist-get dev :id))
+             (name (plist-get dev :name))
              (scheme (agent-skill-xcode--scheme kind path))
              (dest (format "platform=iOS,id=%s" udid))
              (build (agent-skill-xcode--build kind path scheme dest)))
@@ -225,12 +277,12 @@ status string."
                  (bundle (plist-get settings :bundle-id))
                  (install (string-trim (shell-command-to-string
                                         (format "xcrun devicectl device install app --device %s %s 2>&1"
-                                                udid (shell-quote-argument app)))))
+                                                id (shell-quote-argument app)))))
                  (launch (string-trim (shell-command-to-string
                                        (format "xcrun devicectl device process launch --device %s %s 2>&1"
-                                               udid (shell-quote-argument bundle))))))
-            (format "Launched %s on device %s\nApp: %s\nInstall: %s\nLaunch: %s"
-                    bundle udid app
+                                               id (shell-quote-argument bundle))))))
+            (format "Launched %s on %s (%s)\nApp: %s\nInstall: %s\nLaunch: %s"
+                    bundle name udid app
                     install launch)))))))
 
 (provide 'agent-skill-xcode)
