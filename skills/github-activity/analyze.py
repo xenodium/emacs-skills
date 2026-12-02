@@ -117,42 +117,88 @@ def pct(sorted_vals, p):
     return round(sorted_vals[lo] + (sorted_vals[hi] - sorted_vals[lo]) * (k - lo), 1)
 
 
+# Palette: dataviz reference dark steps, validated against the Emacs surface.
+OPENED, CLOSED = "#d95926", "#3987e5"
+ISSUES_C, PRS_C = "#3987e5", "#d95926"
+SURFACE = "#212121"
+
+
 def style(ax, fg):
     ax.set_facecolor("none")
-    for s in ("bottom", "left"):
-        ax.spines[s].set_color(fg)
-    for s in ("top", "right"):
+    for s in ("top", "right", "left"):
         ax.spines[s].set_visible(False)
-    ax.tick_params(colors=fg)
-    ax.xaxis.label.set_color(fg)
+    ax.spines["bottom"].set_color(fg)
+    ax.spines["bottom"].set_alpha(0.35)
+    ax.tick_params(colors=fg, length=0, labelsize=9)
+    for t in ax.get_xticklabels() + ax.get_yticklabels():
+        t.set_alpha(0.7)
     ax.yaxis.label.set_color(fg)
-    ax.title.set_color(fg)
-    ax.grid(True, alpha=0.2, color=fg)
+    ax.grid(True, axis="y", color=fg, alpha=0.08, lw=0.8)
+    ax.set_axisbelow(True)
+
+
+def _months(ax):
+    import matplotlib.dates as mdates
+    ax.xaxis.set_major_locator(mdates.MonthLocator())
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%b"))
+
+
+def _legend(ax, fg, handles, **kw):
+    leg = ax.legend(handles=handles, facecolor="#1a1a2e", edgecolor="none",
+                    labelcolor=fg, fontsize=9, framealpha=0.9, **kw)
+    return leg
+
+
+def _series(ax, x, y, partial, color):
+    """Solid line over full weeks; dotted hop + hollow dot for the in-progress week."""
+    full = [i for i, p in enumerate(partial) if not p]
+    fx, fy = [x[i] for i in full], [y[i] for i in full]
+    ax.plot(fx, fy, color=color, lw=2, solid_joinstyle="round", solid_capstyle="round", zorder=3)
+    ax.plot(fx, fy, "o", ms=5, color=color, mec=SURFACE, mew=1.5, zorder=4)
+    if partial[-1] and full:
+        ax.plot([fx[-1], x[-1]], [fy[-1], y[-1]], color=color, lw=1.5, ls=(0, (1, 2)), zorder=3)
+        ax.plot(x[-1], y[-1], "o", ms=5, mfc=SURFACE, mec=color, mew=1.5, zorder=4)
 
 
 def plot_throughput(weeks, partial, iss, prs, fg, path):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    import matplotlib.dates as mdates
-    OPEN, CLOSE, POS, NEG = "#ff9e64", "#9ece6a", "#f7768e", "#7dcfff"
-    fig, axes = plt.subplots(2, 1, figsize=(11, 8), sharex=True)
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Patch
+    fig, axes = plt.subplots(2, 1, figsize=(11, 7.5), sharex=True)
     fig.patch.set_alpha(0)
+    full = [i for i, p in enumerate(partial) if not p]
     for ax, (o, c, name) in zip(axes, [(iss[0], iss[1], "Issues"), (prs[0], prs[1], "PRs")]):
         style(ax, fg)
-        for x, oo, cc, p in zip(weeks, o, c, partial):
-            n = oo - cc
-            ax.bar(x, n, width=5, color=POS if n >= 0 else NEG, alpha=0.35,
-                   hatch="///" if p else None, edgecolor=fg if p else "none", linewidth=0.6)
-        ax.plot(weeks, o, color=OPEN, marker="o", ms=4, lw=2, label="opened/wk")
-        ax.plot(weeks, c, color=CLOSE, marker="o", ms=4, lw=2, label="closed/wk")
-        ax.axhline(0, color=fg, lw=0.8, alpha=0.5)
-        ax.set_ylabel(name + " / week")
-        ax.legend(facecolor="#1a1a2e", edgecolor=fg, labelcolor=fg, loc="upper left", fontsize=9, ncol=2)
-    axes[0].set_title("Weekly throughput — opened vs closed, with net (bars: pink=grew, blue=shrank; hatched=in-progress week)")
-    axes[1].xaxis.set_major_formatter(mdates.DateFormatter("%b %d"))
-    axes[1].xaxis.set_major_locator(mdates.WeekdayLocator(interval=2))
-    fig.autofmt_xdate(rotation=40)
+        fx = [weeks[i] for i in full]
+        fo, fc = [o[i] for i in full], [c[i] for i in full]
+        # Net as a wash between the two lines, coloured by whichever side won.
+        ax.fill_between(fx, fo, fc, where=[a >= b for a, b in zip(fo, fc)],
+                        interpolate=True, color=OPENED, alpha=0.12, lw=0)
+        ax.fill_between(fx, fo, fc, where=[a < b for a, b in zip(fo, fc)],
+                        interpolate=True, color=CLOSED, alpha=0.12, lw=0)
+        _series(ax, weeks, o, partial, OPENED)
+        _series(ax, weeks, c, partial, CLOSED)
+        ax.set_ylim(bottom=0)
+        ax.set_ylabel(f"{name} per week", fontsize=10)
+        # Label only the single biggest week.
+        series, idx = max(((c, i) for i in full), key=lambda t: t[0][t[1]])
+        ax.annotate(f"{series[idx]} closed", (weeks[idx], series[idx]),
+                    xytext=(8, -2), textcoords="offset points", color=fg, fontsize=9, va="center")
+        net_o, net_c = sum(o), sum(c)
+        ax.text(0.0, 1.02, f"{name}: {net_o} opened, {net_c} closed, net {net_o - net_c:+d}",
+                transform=ax.transAxes, color=fg, fontsize=10, alpha=0.85)
+    handles = [Line2D([], [], color=OPENED, lw=2, marker="o", ms=5, mec=SURFACE, label="Opened"),
+               Line2D([], [], color=CLOSED, lw=2, marker="o", ms=5, mec=SURFACE, label="Closed"),
+               Patch(color=OPENED, alpha=0.25, label="Backlog grew"),
+               Patch(color=CLOSED, alpha=0.25, label="Backlog shrank"),
+               Line2D([], [], color=fg, lw=1.5, ls=(0, (1, 2)), marker="o", ms=5,
+                      mfc=SURFACE, mec=fg, label="In-progress week")]
+    _legend(axes[0], fg, handles, loc="upper right", ncol=1)
+    _months(axes[1])
+    fig.suptitle("Weekly throughput: opened vs closed", x=0.01, ha="left",
+                 color=fg, fontsize=13, fontweight="semibold")
     plt.tight_layout()
     plt.savefig(path, dpi=150, transparent=True)
     plt.close(fig)
@@ -162,24 +208,34 @@ def plot_backlog(samples, fg, path):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    import matplotlib.dates as mdates
-    BLUE, ORANGE = "#7aa2f7", "#ff9e64"
+    from matplotlib.lines import Line2D
     dates = [s[0] for s in samples]
-    op_iss = [s[1] for s in samples]
-    op_prs = [s[2] for s in samples]
-    fig, ax = plt.subplots(figsize=(11, 5))
+    fig, ax = plt.subplots(figsize=(11, 4.5))
     fig.patch.set_alpha(0)
     style(ax, fg)
-    ax.fill_between(dates, op_iss, color=ORANGE, alpha=0.15)
-    ax.fill_between(dates, op_prs, color=BLUE, alpha=0.15)
-    ax.plot(dates, op_iss, color=ORANGE, marker="o", ms=4, lw=2, label="Open Issues")
-    ax.plot(dates, op_prs, color=BLUE, marker="o", ms=4, lw=2, label="Open PRs")
-    ax.set_ylabel("open count")
-    ax.set_title("Backlog level — open PRs & Issues over time")
-    ax.legend(facecolor="#1a1a2e", edgecolor=fg, labelcolor=fg, loc="upper left")
-    ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %d"))
-    ax.xaxis.set_major_locator(mdates.WeekdayLocator(interval=2))
-    fig.autofmt_xdate(rotation=40)
+    for col, color, name in [(1, ISSUES_C, "issues"), (2, PRS_C, "PRs")]:
+        ys = [s[col] for s in samples]
+        ax.fill_between(dates, ys, color=color, alpha=0.10, lw=0)
+        ax.plot(dates, ys, color=color, lw=2, solid_joinstyle="round", zorder=3)
+        ax.plot(dates[-1], ys[-1], "o", ms=6, color=color, mec=SURFACE, mew=1.5, zorder=4)
+        pk = max(range(len(ys)), key=ys.__getitem__)
+        if pk != len(ys) - 1 and ys[pk] > ys[-1] * 1.5:
+            ax.plot(dates[pk], ys[pk], "o", ms=6, color=color, mec=SURFACE, mew=1.5, zorder=4)
+            ax.annotate(f"peak {ys[pk]}", (dates[pk], ys[pk]), xytext=(0, 8),
+                        textcoords="offset points", color=fg, fontsize=9, ha="center")
+    # One combined end label: the two endpoints often converge, and stacked labels collide.
+    top = max(samples[-1][1], samples[-1][2])
+    ax.annotate(f"now: {samples[-1][1]} issues, {samples[-1][2]} PRs", (dates[-1], top),
+                xytext=(0, 12), textcoords="offset points", color=fg, fontsize=9, ha="center",
+                arrowprops=dict(arrowstyle="-", color=fg, alpha=0.4, lw=0.8))
+    ax.set_ylim(bottom=0, top=max(max(s[1], s[2]) for s in samples) * 1.15)
+    ax.set_ylabel("Open count", fontsize=10)
+    _months(ax)
+    ax.margins(x=0.01)
+    ax.set_xlim(right=dates[-1] + (dates[-1] - dates[0]) * 0.05)
+    _legend(ax, fg, [Line2D([], [], color=ISSUES_C, lw=2, label="Open issues"),
+                     Line2D([], [], color=PRS_C, lw=2, label="Open PRs")], loc="upper right")
+    ax.set_title("Open backlog over time", loc="left", color=fg, fontsize=13, fontweight="semibold")
     plt.tight_layout()
     plt.savefig(path, dpi=150, transparent=True)
     plt.close(fig)
