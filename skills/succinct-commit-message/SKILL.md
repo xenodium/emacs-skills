@@ -27,6 +27,7 @@ Draft a succinct commit message for the current changes that matches the style o
 - Match the existing style above any generic convention.
 - Keep it succinct: a single subject line unless the repository regularly uses bodies and the change genuinely needs one.
 - Describe how things work now, not how they used to. State the new behaviour (e.g. "Reuse the foreground color for /gnuplot plots"), not the old one or the transition from it (e.g. avoid "Previously X, now Y" or "No longer does X").
+- When including a body, always separate it from the subject line with exactly one blank line.
 - Add why only if it's not obvious. Don't list files or restate the diff.
 - Don't add trailers (e.g. `Co-Authored-By`) unless the existing history uses them.
 - Output only the commit message in a code block, with no preamble or explanation.
