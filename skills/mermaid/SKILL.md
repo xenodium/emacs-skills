@@ -28,7 +28,7 @@ Create a diagram from the most recent interaction context using Mermaid. Generat
 
 ```sh
 # Use -t dark for dark, -t default for light
-PUPPETEER_EXECUTABLE_PATH=/opt/homebrew/bin/chromium mmdc \
+mmdc \
   -i /tmp/agent-diagram-XXXX.mmd \
   -o /tmp/agent-diagram-XXXX.png \
   -t dark -b transparent --scale 2 \
@@ -77,7 +77,7 @@ sequenceDiagram
 
 - Query the Emacs foreground color once per session and reuse it for all subsequent diagrams. Only query again if the color is not already known.
 - Query the Emacs background mode once per session via `(frame-parameter nil 'background-mode)`. Use `-t dark` for `dark` or `-t default` for `light`. Always use `-b transparent --scale 2`.
-- Always use `PUPPETEER_EXECUTABLE_PATH=/opt/homebrew/bin/chromium` when invoking `mmdc`.
+- `mmdc` uses puppeteer's own browser (install the version it pins with `cd "$(npm root -g)/@mermaid-js/mermaid-cli" && npx puppeteer browsers install chrome-headless-shell`). Only set `PUPPETEER_EXECUTABLE_PATH` to use a specific browser.
 - Always write a JSON config file with `themeVariables` set to the queried foreground color and pass it via `--configFile`.
 - Always use a timestamp in the filename (e.g., `/tmp/agent-diagram-$(date +%s).png`). Never use descriptive names.
 - After mmdc runs successfully, output a markdown image (`![description](path)`) on its own line.
