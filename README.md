@@ -70,19 +70,24 @@ Search Apple Maps for restaurants, cafes, businesses, or landmarks via the [mapp
 
 ## Install
 
+Pick one of the following. Don't use both, or Claude Code will see duplicate skills.
+
+### Any agent, via skld
+
+[agent-skill-linker](https://github.com/xenodium/agent-skill-linker) (`skld`) symlinks the skills into every coding agent you have installed (Claude Code, Codex, Gemini CLI, Copilot CLI, Amp, OpenCode, Cursor).
+
+```sh
+git clone https://github.com/xenodium/emacs-skills
+skld link emacs-skills
+```
+
+Update with `git pull` in the clone. Uninstall with `skld unlink emacs-skills`.
+
+### Claude Code, as a plugin
+
 ```sh
 claude plugin marketplace add xenodium/emacs-skills
 claude plugin install emacs-skills@xenodium-emacs-skills
 ```
 
-## Update
-
-```sh
-claude plugin marketplace update xenodium-emacs-skills
-```
-
-## Uninstall
-
-```sh
-claude plugin uninstall emacs-skills
-```
+Update with `claude plugin marketplace update xenodium-emacs-skills`. Uninstall with `claude plugin uninstall emacs-skills`.
