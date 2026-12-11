@@ -31,10 +31,6 @@ Highlight relevant regions in a file in Emacs with a temporary read-only minor m
 
 Look up Emacs documentation using the appropriate mechanism: `describe-function`, `describe-variable`, `describe-key`, `describe-symbol`, `apropos`, `apropos-documentation`, `info`, or `shortdoc`.
 
-### /succinct-commit-message
-
-Draft a succinct commit message for the current changes (staged, or all local changes if nothing is staged), following the repository's existing commit style. Doesn't commit.
-
 ### /gnuplot
 
 Plot data from the current context using gnuplot. Queries the Emacs foreground color and generates a transparent PNG that renders inline.
@@ -58,26 +54,6 @@ Create diagrams from the current context using D2. Uses the dark theme with the 
 ### /mermaid
 
 Create diagrams from the current context using Mermaid. Applies the Emacs foreground color via theme variable overrides for readable text on your Emacs background.
-
-### /swiftui-preview
-
-Render SwiftUI code from the current context to a PNG via `swiftc` + SwiftUI's `ImageRenderer`. Outputs the resulting image inline. Requires Swift and macOS.
-
-### /xcode-build-simulator
-
-Build the Xcode workspace/project under the current working directory for the iOS Simulator (generic destination). Auto-detects the workspace/project and scheme.
-
-### /xcode-build-device
-
-Build the Xcode workspace/project under the current working directory for a physical iOS device (generic destination). Requires a configured signing team.
-
-### /xcode-run-simulator
-
-Build, install, and launch the app on an iOS Simulator. Reuses an already-booted simulator if present; otherwise boots the latest available iPhone and opens `Simulator.app`.
-
-### /xcode-run-device
-
-Build, install, and launch the app on a wired-connected iOS device via Xcode 15+ `devicectl`. Requires a configured signing team and a trusted, paired device.
 
 ### emacsclient (auto)
 

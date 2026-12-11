@@ -11,7 +11,7 @@
   "plugins": [
     {
       "name": "emacs-skills",
-      "description": "Emacs integration skills including dired buffer management via emacsclient",
+      "description": "Emacs integration skills: open, select, highlight and describe via emacsclient, plus diagrams, plots and place lookups themed and rendered for Emacs",
       "source": "./",
       "strict": false,
       "skills": [
@@ -27,13 +27,7 @@
         "./skills/mermaid",
         "./skills/open",
         "./skills/plantuml",
-        "./skills/select",
-        "./skills/succinct-commit-message",
-        "./skills/swiftui-preview",
-        "./skills/xcode-build-device",
-        "./skills/xcode-build-simulator",
-        "./skills/xcode-run-device",
-        "./skills/xcode-run-simulator"
+        "./skills/select"
       ]
     }
   ]
